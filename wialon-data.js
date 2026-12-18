@@ -148,9 +148,15 @@
       const res = await search('avl_resource', 0x1 | 0x8);
       const items = res.items || [];
       const hasOurs = r => Object.values(r.flds || {}).some(f => String(f.n).startsWith(FIELD));
-      let bact = null; // the user's own account = the client's resource
-      try { const me = await call('core/search_item', { id: wialon.core.Session.getInstance().getCurrUser().getId(), flags: 0x1 }); bact = me.item && me.item.bact; } catch {}
-      const r = (bact && items.find(x => x.id === bact)) || items.find(hasOurs) || items.find(x => (x.uacl & 0x40) && (x.uacl & 0x200)) || items.find(x => x.uacl & 0x40) || items[0];
+      // the client's resource = the account that owns most of the shown units (also right when an admin opens the app)
+      let owner = null;
+      try {
+        const bill = await search('avl_unit', 0x4), cnt = new Map();
+        for (const u of bill.items || []) if (u.bact) cnt.set(u.bact, (cnt.get(u.bact) || 0) + 1);
+        owner = [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]).find(id => items.some(x => x.id === id)) || null;
+      } catch {}
+      if (!owner) try { const me = await call('core/search_item', { id: wialon.core.Session.getInstance().getCurrUser().getId(), flags: 0x1 }); owner = me.item && me.item.bact; } catch {}
+      const r = (owner && items.find(x => x.id === owner)) || items.find(hasOurs) || items.find(x => (x.uacl & 0x40) && (x.uacl & 0x200)) || items.find(x => x.uacl & 0x40) || items[0];
       this.resId = r ? r.id : null; this.resName = r ? r.nm : '';
       this.fields = r ? Object.values(r.flds || {}) : [];
       this.mode = r && (r.uacl === undefined || (r.uacl & 0x40)) ? 'resource' : 'browser';
