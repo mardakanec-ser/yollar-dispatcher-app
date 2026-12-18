@@ -6,7 +6,7 @@ and works with the session of the user who opened it.
 ## Install in Wialon
 
 1. Put the folder contents on any HTTPS static host (for example the client's web server next to Wialon Local).
-   Files: `index.html`, `wialon-data.js`, `xlsx.js`, `fonts.css`, `fonts/`, `yollar-logo.png`, `hero-map.jpg`, `icon.png`, `icon-64.png`.
+   Files: `index.html`, `wialon-data.js`, `xlsx.js`, `fonts.css`, `fonts/`, `yollar-logo.png`, `hero-map.jpg`, `icon.png`, `favicon.png`, `favicon.ico`.
    App icon (256×256): `icon.png`.
 2. Wialon CMS / Management → **Apps** → New:
    - URL: `https://<host>/<folder>/index.html`
