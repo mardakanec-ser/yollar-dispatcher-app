@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yollar · Dispeçer hesabatı</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{
+  --fon:#edf2ed; --kart:#fff; --kenar:#e2e9e2; --metn:#132017; --solgun:#6f7d72; --zeif:#9aa79c;
+  --tund:#06170c; --tund2:#0d2615; --yasil:#3fb52a; --yasil2:#6fd62a; --yasil-tund:#2f8f1c; --yasil-ton:#e2f6d6; --yasil-metn:#2f7413;
+  --qirmizi:#d64532; --qirmizi-ton:#fde6e2; --sari:#e09218; --sari-ton:#fdf0d6; --boz-ton:#eef1ef; --boz:#5d6a61; --mavi:#2563eb; --mavi-ton:#e0eaff;
+  --r:18px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fon);color:var(--metn);font:14px/1.5 "Manrope","Segoe UI",system-ui,sans-serif}
+.u,.hero h1,.kpi b,.chead h2,.lp,th{font-family:"Unbounded","Manrope",sans-serif}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1500px;margin:0 auto;padding:18px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* hero */
+.hero{position:relative;border-radius:22px;overflow:hidden;color:#fff;min-height:300px;padding:22px 30px 30px;display:flex;flex-direction:column;
+  background:linear-gradient(90deg,#041309 0%,#0a2210 60%,#0d2813 100%);
+  box-shadow:0 18px 40px -18px #0b3a1499}
+.hero .map{position:absolute;right:0;top:0;bottom:0;aspect-ratio:1983/793;background:url(hero-map.jpg) center/cover no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 38%);mask-image:linear-gradient(90deg,transparent 0%,#000 38%)}
+.hero:after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:linear-gradient(90deg,var(--yasil),var(--yasil2) 40%,transparent)}
+.htop{display:flex;align-items:center;gap:18px;flex-wrap:wrap;position:relative;z-index:1}
+.htop img{height:40px;display:block}
+nav{display:flex;gap:4px;padding:4px;border-radius:14px;background:#ffffff14;border:1px solid #ffffff1f;backdrop-filter:blur(8px);margin-left:10px}
+nav button{background:transparent;border:0;color:#cfe9c3;padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700}
+nav button:hover{color:#fff;background:#ffffff14}
+nav button.on{background:var(--yasil);color:#fff;box-shadow:0 4px 14px #3fb52a66}
+.sp{flex:1}
+.mode{display:flex;gap:3px;padding:3px;border-radius:12px;background:#00000040;border:1px solid #ffffff1a}
+.mode button{border:0;background:transparent;color:#cfe9c3;padding:6px 12px;border-radius:9px;font-weight:800;cursor:pointer;font-size:12.5px}
+.mode button.on{background:#fff;color:var(--tund)}
+.gear{display:flex;align-items:center;gap:7px;border:1px solid #ffffff2a;background:#ffffff14;color:#fff;border-radius:12px;padding:7px 12px;font-weight:700;cursor:pointer;font-size:13px}
+.gear:hover{background:#ffffff24}
+.demo.real{color:#c9f0b4;background:#3fb52a26;border-color:#3fb52a66}
+.demo.err{color:#ffd2ca;background:#d6453233;border-color:#d6453288}
+.dd{display:block;font-size:10.5px;color:var(--zeif);font-weight:700;margin-top:3px;letter-spacing:.2px}
+.dd b{color:var(--boz)} .dd .up{color:var(--mavi)} .dd .dn{color:var(--yasil-metn)}
+.ovl{position:fixed;inset:0;background:#06170c88;backdrop-filter:blur(3px);display:grid;place-items:center;z-index:50}
+.modal{background:#fff;border-radius:20px;width:min(520px,92vw);padding:24px 26px;box-shadow:0 30px 60px -20px #000a}
+.modal h3{margin:0 0 4px;font-family:Unbounded,sans-serif;font-size:18px}
+.modal p.sub{margin:0 0 16px;color:var(--solgun);font-size:13px}
+.modal label{display:block;font-weight:800;font-size:12.5px;margin:12px 0 6px;color:var(--boz)}
+.modal .inp{width:100%}
+.modal .note{margin-top:12px;font-size:12.5px;color:var(--solgun);background:var(--boz-ton);border-radius:10px;padding:9px 12px}
+.modal .st{margin-top:12px;font-weight:700;font-size:13px}
+.modal .st.ok{color:var(--yasil-metn)} .modal .st.bad{color:#c2412d}
+.modal .acts{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.btn.r{background:var(--qirmizi-ton);color:#b23a2a} .btn.r:hover{background:#fbd3cc}
+.skel{display:inline-block;width:52px;height:12px;border-radius:6px;vertical-align:middle;background:linear-gradient(90deg,#e8eee8 25%,#f6faf4 50%,#e8eee8 75%);background-size:200% 100%;animation:sh 1.3s linear infinite}
+@keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
+.kmload{display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:11.5px;color:var(--solgun);font-weight:700}
+.kmload .pb{width:110px;height:4px;border-radius:4px;background:#dfe8dc;overflow:hidden}
+.kmload .pb i{display:block;height:100%;background:var(--yasil);border-radius:4px;transition:width .4s}
+.livebox{display:flex;align-items:center;gap:12px;padding:7px 14px;border-radius:12px;background:#00000040;border:1px solid #ffffff1a;backdrop-filter:blur(8px)}
+.live{color:#9be27f;font-weight:800;font-size:12px;letter-spacing:1.6px;display:flex;align-items:center;gap:8px}
+.live:before{content:"";width:8px;height:8px;border-radius:50%;background:#4fd13a;box-shadow:0 0 0 4px #4fd13a33;animation:p 1.6s infinite}
+@keyframes p{50%{box-shadow:0 0 0 7px #4fd13a10}}
+.clock{color:#e6f5de;font-variant-numeric:tabular-nums;font-weight:600}
+.htext{margin-top:auto;position:relative;z-index:1;max-width:600px;padding-top:40px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;color:#9be27f;font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.hero h1{margin:8px 0 10px;font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.05;text-shadow:0 2px 18px #000a}
+.motto{margin:0;color:#c9f0b4;font-size:19px;font-weight:600;text-shadow:0 1px 8px #0008}
+.demo{display:inline-flex;margin-top:16px;align-items:center;gap:8px;font-size:12.5px;color:#f6dfa6;background:#e0921826;border:1px solid #e0921855;padding:5px 12px;border-radius:20px}
+
+/* kpi */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:16px}
+.kpi{background:var(--kart);border-radius:var(--r);padding:16px 18px 14px;cursor:pointer;border:1.5px solid transparent;transition:.18s;position:relative;overflow:hidden;box-shadow:0 1px 0 #0000000a,0 8px 24px -16px #0b3a1440}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 14px 30px -16px #0b3a1466}
+.kpi.on{border-color:var(--c)}
+.kpi .row{display:flex;align-items:center;justify-content:space-between}
+.kpi .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--c);background:var(--t)}
+.kpi b{font-size:30px;font-weight:700;line-height:1;color:var(--metn)}
+.kpi.alert b{color:var(--qirmizi)}
+.kpi .lb{margin-top:12px;color:var(--solgun);font-weight:700;font-size:13px}
+.kpi .bar{margin-top:8px;height:5px;border-radius:5px;background:var(--boz-ton);overflow:hidden}
+.kpi .bar i{display:block;height:100%;border-radius:5px;background:var(--c);transition:width .4s}
+.kpi .pc{font-size:11.5px;color:var(--zeif);font-weight:700;margin-top:5px}
+
+/* card */
+.card{background:var(--kart);border-radius:var(--r);margin-top:16px;overflow:hidden;box-shadow:0 8px 28px -18px #0b3a1440}
+.chead{display:flex;align-items:center;gap:10px;padding:16px 20px;flex-wrap:wrap}
+.chead h2{margin:0 8px 0 0;font-size:17px;font-weight:700;display:flex;align-items:center;gap:10px}
+.chead h2 .cnt{font-family:Manrope,sans-serif;font-size:12px;font-weight:800;background:var(--yasil-ton);color:var(--yasil-metn);padding:3px 10px;border-radius:20px}
+.inp{border:1.5px solid var(--kenar);border-radius:12px;padding:8px 12px;outline:none;background:#fff;font-weight:600;font-size:13.5px}
+.inp:focus{border-color:var(--yasil);box-shadow:0 0 0 4px #3fb52a1f}
+.srch{position:relative;display:flex;align-items:center}
+.srch svg{position:absolute;left:11px;width:17px;height:17px;color:var(--zeif)}
+.srch .inp{padding-left:34px;width:200px}
+.th-box{display:flex;align-items:center;gap:8px;background:var(--sari-ton);border:1.5px solid #f3d69a;border-radius:12px;padding:4px 6px 4px 12px;font-size:13px;color:#7a4c06;font-weight:700}
+.th-box input{width:56px;border:1.5px solid #f3d69a;border-radius:9px;padding:4px 6px;text-align:center;background:#fffaf0;font-weight:800}
+.btn{border:0;border-radius:12px;padding:9px 16px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:.15s}
+.btn.g{background:linear-gradient(135deg,#4fc63a,#2f9a1d);color:#fff;box-shadow:0 6px 16px -6px #2f9a1dcc}
+.btn.g:hover{transform:translateY(-1px);box-shadow:0 10px 20px -8px #2f9a1dcc}
+.btn.s{background:var(--boz-ton);color:var(--metn)} .btn.s:hover{background:#e2e8e3}
+.btn svg{width:17px;height:17px}
+
+.dirhint{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:10px 20px;background:linear-gradient(90deg,#f3f8f1,#fbfdfb);border-top:1px solid var(--kenar);border-bottom:1px solid var(--kenar);font-size:12.5px;color:var(--boz);font-weight:600}
+.dirhint strong{color:var(--metn)}
+.dirhint b.dir{width:24px;height:22px;font-size:12px}
+.dirhint span{display:flex;align-items:center;gap:7px}
+
+.tbl{overflow:auto;max-height:calc(100vh - 260px)}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th{position:sticky;top:0;background:#f6faf5;text-align:left;font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;color:#5f6f63;font-weight:600;padding:12px 14px;border-bottom:1px solid var(--kenar);white-space:nowrap;cursor:pointer;user-select:none;z-index:2}
+th:hover{color:var(--metn)} th .ar{color:var(--yasil)}
+th.num,td.num{text-align:right}
+td{padding:11px 14px;border-bottom:1px solid #eef2ee;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+tbody tr:hover td{background:#f6fbf3}
+tr.long td{background:#fff1ee} tr.long:hover td{background:#fde4de} tr.long td:first-child{box-shadow:inset 4px 0 0 var(--qirmizi)}
+tr.off td{background:#eceeed;color:#7c857f} tr.off:hover td{background:#e3e6e4} tr.off td:first-child{box-shadow:inset 4px 0 0 #a3aca6}
+tfoot td{font-weight:800;background:#f3f9ef;border-top:2px solid var(--yasil);position:sticky;bottom:0}
+.lp{display:inline-flex;align-items:stretch;border:1.5px solid #c9d3cb;border-radius:7px;overflow:hidden;font-size:12.5px;font-weight:600;background:#fff;letter-spacing:.3px}
+.lp i{font-style:normal;background:linear-gradient(180deg,#0092bc 0 33%,#e4002b 33% 66%,#00af50 66%);color:#fff;font-size:8.5px;display:grid;place-items:center;padding:0 4px;font-weight:700}
+.lp span{padding:3px 8px}
+tr.off .lp{opacity:.6}
+.grp{display:block;color:var(--zeif);font-size:11.5px;font-weight:600;margin-top:3px}
+.area{display:inline-flex;align-items:center;gap:6px}
+.area svg{width:15px;height:15px;color:var(--yasil)}
+tr.off .area svg{color:#a3aca6}
+.dir{display:inline-grid;place-items:center;width:32px;height:28px;border-radius:9px;font-weight:800;font-size:16px}
+.d-up{background:var(--mavi-ton);color:var(--mavi)} .d-down{background:var(--yasil-ton);color:var(--yasil-metn)} .d-p{background:var(--boz-ton);color:var(--boz)}
+.tip{position:relative;cursor:help}
+.tip:hover:after{content:attr(data-tip);position:absolute;left:38px;top:50%;transform:translateY(-50%);background:var(--tund);color:#fff;font:600 12.5px Manrope,sans-serif;padding:7px 11px;border-radius:9px;white-space:nowrap;z-index:5;box-shadow:0 6px 18px #06170c55}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:20px;font-size:12.5px;font-weight:800}
+.badge svg{width:14px;height:14px;stroke-width:2.4}
+.s-move{background:var(--yasil-ton);color:var(--yasil-metn)} .s-stop{background:#e8edf2;color:#3a4652}
+.s-idle{background:var(--sari-ton);color:#8a5a0a} .s-offline{background:#dde1de;color:#56605a}
+.s-move .dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #3fb52a33;animation:p 1.6s infinite}
+.note-long{display:inline-flex;align-items:center;gap:6px;color:#fff;background:var(--qirmizi);padding:3px 10px;border-radius:8px;font-weight:800;font-size:12px}
+.note-long svg{width:14px;height:14px}
+.note-p{display:inline-grid;place-items:center;width:24px;height:22px;border-radius:6px;background:var(--boz-ton);color:var(--boz);font-weight:800;font-size:12px}
+.spd{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.spd .sb{width:46px;height:5px;border-radius:5px;background:var(--boz-ton);overflow:hidden}
+.spd .sb i{display:block;height:100%;background:linear-gradient(90deg,#8fe06a,var(--yasil));border-radius:5px}
+.muted{color:var(--zeif)}
+.ago{display:block;color:var(--zeif);font-size:11.5px;font-weight:600}
+.ago.bad{color:#c2412d;font-weight:800}
+.legend{display:flex;gap:20px;flex-wrap:wrap;padding:12px 20px;color:var(--solgun);font-size:12.5px;border-top:1px solid var(--kenar);font-weight:600}
+.legend span{display:flex;align-items:center;gap:7px}
+.sw{width:16px;height:14px;border-radius:4px;display:inline-block}
+.empty{padding:40px;text-align:center;color:var(--solgun)}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.hero h1{font-size:32px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="map"></div>
+    <div class="htop">
+      <img src="yollar-logo.png" alt="yollar">
+      <nav>
+        <button id="tabLive" class="on" onclick="setTab('live')">Anlıq vəziyyət</button>
+        <button id="tabPeriod" onclick="setTab('period')">Dövr yekunu</button>
+      </nav>
+      <div class="sp"></div>
+      <div class="livebox"><div class="live">CANLI</div><div class="clock" id="clock"></div></div>
+    </div>
+    <div class="htext">
+      <div class="eyebrow">Yollar GPS · Dispeçer paneli</div>
+      <h1>Dispeçer hesabatı</h1>
+      <p class="motto">Hər maşın görünür, hər dəqiqə nəzarətdə.</p>
+      <div class="demo" id="band">Wialon-a qoşulur…</div>
+    </div>
+  </header>
+
+  <!-- LIVE -->
+  <section id="vLive">
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="chead">
+        <h2>Maşınlar <span class="cnt" id="cnt"></span></h2>
+        <label class="srch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="inp" id="q" placeholder="Nömrə axtar…" oninput="render()"></label>
+        <select class="inp" id="fGroup" onchange="render()"><option value="">Bütün qruplar</option></select>
+        <select class="inp" id="fArea" onchange="render()"><option value="">Bütün ərazilər</option></select>
+        <select class="inp" id="fStatus" onchange="setStatus(this.value)">
+          <option value="">Bütün statuslar</option><option value="move">Hərəkətdə</option><option value="stop">Dayanıb</option>
+          <option value="idle">Boşda işləyir</option><option value="offline">Offline</option><option value="long">Uzun dayanacaq</option>
+        </select>
+        <div class="sp"></div>
+        <label class="th-box">Uzun dayanacaq həddi <input id="th" type="number" min="0.5" step="0.5" value="2" oninput="saveTh();render()"> saat</label>
+        <button class="btn g" onclick="exportLive()"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel-ə yüklə</button>
+      </div>
+      <div class="dirhint"><strong>İstiqamət (Bakıya görə):</strong>
+        <span><b class="dir d-up">↑</b> Bakıdan çıxır (Bakıdan uzaqlaşır)</span>
+        <span><b class="dir d-down">↓</b> Bakıya gəlir (Bakıya yaxınlaşır)</span>
+        <span><b class="dir d-p">P</b> Dayanıb</span>
+        <span class="muted">Ərazi = maşının hazırda olduğu yer · oxun altında: Bakıya məsafə (km) və son 15 dəq dəyişməsi</span></div>
+      <div class="tbl"><table>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="body"></tbody>
+        <tfoot id="foot"></tfoot>
+      </table></div>
+      <div class="legend">
+        <span><i class="sw" style="background:#fff1ee;box-shadow:inset 3px 0 0 var(--qirmizi)"></i>Həddən çox dayanıb</span>
+        <span><i class="sw" style="background:#eceeed;box-shadow:inset 3px 0 0 #a3aca6"></i>Offline (siqnal yoxdur)</span>
+        <span>İstiqamət son 10–15 dəq. ərzində Bakı mərkəzinə məsafənin dəyişməsi ilə hesablanır.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- PERIOD -->
+  <section id="vPeriod" style="display:none">
+    <div class="card">
+      <div class="chead">
+        <h2>Dövr yekunu</h2>
+        <input class="inp" type="date" id="from"> — <input class="inp" type="date" id="to">
+        <button class="btn s" onclick="thisMonth()">Bu ay</button>
+        <button class="btn s" onclick="lastMonth()">Keçən ay</button>
+        <select class="inp" id="pGroup" onchange="renderPeriod()"><option value="">Bütün qruplar</option></select>
+        <div class="sp"></div>
+        <button class="btn g" onclick="exportPeriod()"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel-ə yüklə</button>
+      </div>
+      <div class="tbl"><table>
+        <thead><tr id="pHead"></tr></thead>
+        <tbody id="pBody"></tbody>
+        <tfoot id="pFoot"></tfoot>
+      </table></div>
+    </div>
+  </section>
+</div>
+
+<script src="xlsx.js"></script>
+<script src="wialon-data.js"></script>
+<script>
+const SV = d => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const ICON = {
+  truck: SV('<path d="M2 7h12v9H2zM14 10h4.5l3.5 3.5V16h-8z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>'),
+  nav: SV('<path d="M3 11 21 3l-8 18-2-8z"/>'),
+  park: SV('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M10 16V8h3a2.5 2.5 0 0 1 0 5h-3"/>'),
+  eng: SV('<path d="M4 16a8 8 0 1 1 16 0"/><path d="m12 16 4-4"/><path d="M4 20h16"/>'),
+  clock: SV('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'),
+  off: SV('<path d="M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5.1A15 15 0 0 1 22 8.8M5 12.6a10 10 0 0 1 5.2-2.7M16.8 10.8a10 10 0 0 1 2.2 1.8M8.5 16.1a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/>'),
+  pin: SV('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  warn: SV('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>'),
+  b_stop: SV('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  b_idle: SV('<path d="M4 16a8 8 0 1 1 16 0"/><path d="m12 16 4-4"/>'),
+  b_offline: SV('<path d="M3 3l18 18M8.5 16.1a5 5 0 0 1 7 0M12 20h.01"/>'),
+};
+const ST = {move:'Hərəkətdə',stop:'Dayanıb',idle:'Boşda işləyir',offline:'Offline'};
+const COLS = [
+  ['plate','Maşın nömrəsi'],['area','Ərazi'],['direction','İstiqamət'],['monthKm','Aylıq km','num'],['status','Status'],
+  ['stopHours','Dayanma müddəti','num'],['note','Dayanacaq qeydi'],['speed','Cari sürət, km/s','num'],['dayKm','Günlük km','num'],['lastSignal','Son siqnal']
+];
+let WI = {};
+function showMode(){
+  const b = $('band');
+  if (WI.error) { b.className = 'demo err'; b.textContent = '⚠ ' + WI.error; return; }
+  if (!WI.ready) { b.className = 'demo'; b.textContent = 'Wialon-a qoşulur…'; return; }
+  const d = DATA.filter(v => v.monthKm != null).length;
+  b.className = 'demo real';
+  b.textContent = `● Wialon${WI.user ? ' · ' + WI.user : ''} · ${WI.units} obyekt${d < DATA.length ? ` · yürüş hesablanır ${d}/${DATA.length}` : ''} · hər 30 san`
+    + (WI.store === 'browser' ? ' · aylıq km bu brauzerdə saxlanır' : '');
+}
+let DATA = [], NOW = Date.now(), SORT = {k:'plate',d:1}, KPI = '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('th').value = localStorage.getItem('dr_th') || 2;
+function saveTh(){ localStorage.setItem('dr_th', $('th').value); }
+const th = () => Math.max(0.1, Number($('th').value) || 2);
+const isLong = v => v.status !== 'offline' && v.stopHours > th();
+const note = v => v.status === 'offline' ? 'Offline' : isLong(v) ? 'Uzun dayanacaq' : v.status === 'move' ? '' : 'P';
+const p2 = n => String(n).padStart(2,'0');
+const fmt = ts => { const d = new Date(ts); return `${p2(d.getDate())}.${p2(d.getMonth()+1)}.${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const hm = h => { const m = Math.round(h*60); if (m < 60) return m+' dəq'; const d = Math.floor(m/1440), r = m%1440;
+  return (d ? d+' gün ' : '') + Math.floor(r/60)+' s '+p2(r%60)+' dəq'; };
+const ago = ts => { const s = (NOW - ts)/1000; return s < 60 ? Math.round(s)+' san əvvəl' : s < 3600 ? Math.round(s/60)+' dəq əvvəl' : Math.round(s/3600)+' saat əvvəl'; };
+
+function setTab(t){ $('tabLive').classList.toggle('on', t==='live'); $('tabPeriod').classList.toggle('on', t==='period');
+  $('vLive').style.display = t==='live' ? '' : 'none'; $('vPeriod').style.display = t==='period' ? '' : 'none'; if (t==='period') loadPeriod(); }
+function setStatus(s){ KPI = s; $('fStatus').value = s; render(); }
+
+async function load(){
+  try { DATA = YollarData.snapshot(); NOW = Date.now(); WI = YollarData.info(); showMode();
+    fillSelect($('fGroup'), WI.groups); fillSelect($('pGroup'), WI.groups);
+    fillSelect($('fArea'), [...new Set(DATA.map(v => v.area))].sort((a,b)=>a.localeCompare(b,'az')));
+    render(); } catch(e) { console.error(e); }
+}
+function fillSelect(sel, items){ const cur = sel.value, first = sel.options[0].outerHTML;
+  sel.innerHTML = first + items.map(i => `<option${i===cur?' selected':''}>${esc(i)}</option>`).join(''); }
+
+function filtered(){
+  const q = $('q').value.trim().toUpperCase(), g = $('fGroup').value, a = $('fArea').value, s = $('fStatus').value;
+  return DATA.filter(v => (!q || v.plate.toUpperCase().includes(q)) && (!g || v.group===g) && (!a || v.area===a)
+    && (!s || (s==='long' ? isLong(v) : v.status===s)));
+}
+function render(){
+  // KPIs
+  const c = {all:DATA.length, move:0, stop:0, idle:0, offline:0, long:0};
+  DATA.forEach(v => { c[v.status]++; if (isLong(v)) c.long++; });
+  const K = [['','Cəmi maşın','#0d2615','#e3ece5','truck',c.all],['move','Hərəkətdə','#2f9a1d','#e2f6d6','nav',c.move],['stop','Dayanıb','#3a4652','#e8edf2','park',c.stop],
+    ['idle','Boşda işləyir','#c27a0c','#fdf0d6','eng',c.idle],['long','Uzun dayanacaq','#d64532','#fde6e2','clock',c.long],['offline','Offline','#6b756e','#e6e9e7','off',c.offline]];
+  $('kpis').innerHTML = K.map(([k,l,col,tone,ic,n]) => { const pc = c.all ? Math.round(n/c.all*100) : 0;
+    return `<div class="kpi ${KPI===k?'on':''} ${k==='long'&&n?'alert':''}" style="--c:${col};--t:${tone}" onclick="setStatus('${k}')">
+      <div class="row"><b>${n}</b><div class="ic">${ICON[ic]}</div></div><div class="lb">${l}</div>
+      <div class="bar"><i style="width:${k?pc:100}%"></i></div><div class="pc">${k?pc+'% park':'bütün park'}</div></div>`; }).join('')
+  // header
+  $('head').innerHTML = COLS.map(([k,l,cls]) => `<th class="${cls||''}" onclick="sortBy('${k}')">${l} ${SORT.k===k?`<span class="ar">${SORT.d>0?'▲':'▼'}</span>`:''}</th>`).join('');
+  // rows
+  const rows = filtered().sort((a,b) => { const k = SORT.k; let x = k==='note'?note(a):a[k], y = k==='note'?note(b):b[k]; if (x==null) x=-1; if (y==null) y=-1;
+    return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y),'az')) * SORT.d; });
+  $('body').innerHTML = rows.length ? rows.map(v => {
+    const dcls = v.direction==='↑'?'d-up':v.direction==='↓'?'d-down':'d-p';
+    const stale = NOW - v.lastSignal > 15*60e3;
+    const n = note(v);
+    return `<tr class="${v.status==='offline'?'off':isLong(v)?'long':''}">
+      <td><span class="lp"><i>AZ</i><span>${esc(v.plate)}</span></span><span class="grp">${esc(v.group)}</span></td>
+      <td><span class="area">${ICON.pin}${esc(v.area)}</span></td>
+      <td><span class="dir tip ${dcls}" data-tip="${esc(dirTip(v))}">${v.direction}</span>${distLine(v)}</td>
+      <td class="num">${v.monthKm==null?'<span class="skel" title="Yürüş hesablanır…"></span>':v.monthKm.toLocaleString('ru-RU')}</td>
+      <td><span class="badge s-${v.status}">${v.status==='move'?'<i class="dot"></i>':ICON['b_'+v.status]}${ST[v.status]}</span></td>
+      <td class="num">${v.stopHours>0 ? (v.stopAtLeast?'<span title="Ən azı bu qədər: daha əvvəlki tarixçə yoxlanılmayıb">≥ </span>':'')+hm(v.stopHours) : '<span class="muted">—</span>'}</td>
+      <td>${n==='Uzun dayanacaq'?`<span class="note-long">${ICON.warn}Uzun dayanacaq</span>`:n==='P'?'<span class="note-p">P</span>':n?`<span class="muted">${esc(n)}</span>`:''}</td>
+      <td class="num"><span class="spd">${v.speed ? `<span class="sb"><i style="width:${Math.min(100,v.speed)}%"></i></span>${v.speed}` : '<span class="muted">0</span>'}</span></td>
+      <td class="num">${v.dayKm==null?'<span class="skel" title="Yürüş hesablanır…"></span>':v.dayKm}</td>
+      <td>${fmt(v.lastSignal)}<span class="ago ${stale?'bad':''}">${ago(v.lastSignal)}</span></td></tr>`; }).join('')
+    : `<tr><td colspan="10" class="empty">Filtrə uyğun maşın yoxdur</td></tr>`;
+  $('cnt').textContent = rows.length + ' / ' + DATA.length;
+  $('foot').innerHTML = `<tr><td>CƏMİ: ${rows.length} maşın</td><td></td><td></td><td class="num">${kmCell(rows)}</td><td></td><td></td><td></td><td></td><td class="num">${rows.reduce((a,v)=>a+(v.dayKm||0),0)}</td><td></td></tr>`;
+}
+const sgn = d => (d>0?'+':d<0?'−':'±') + Math.abs(d).toFixed(1);
+function kmCell(rows){
+  const sum = rows.reduce((a,v)=>a+(v.monthKm||0),0).toLocaleString('ru-RU');
+  const total = DATA.length, done = DATA.filter(v => v.monthKm!=null).length;
+  if (!total || done === total) return sum;
+  const pc = Math.round(done/total*100);
+  return `<span class="kmload">${done ? sum : ''}<span>hesablanır ${done}/${total}</span><span class="pb"><i style="width:${pc}%"></i></span></span>`; }
+function dirTip(v){
+  let t = (v.direction==='↑' ? '↑ Bakıdan çıxır (Bakıdan uzaqlaşır)' : v.direction==='↓' ? '↓ Bakıya gəlir (Bakıya yaxınlaşır)' : 'P Dayanıb') + ` · hazırda: ${v.area}`;
+  if (v.distKm!=null) t += ` · Bakıya məsafə (düz xətt): ${v.distKm} km`;
+  if (v.distDelta!=null) t += ` · son ${v.distSpanMin||15} dəq: ${sgn(v.distDelta)} km`;
+  if (v.dirBy==='course') t += ' · (tarixçə azdır, istiqamət kursa görə)';
+  return t; }
+function distLine(v){ if (v.distKm==null) return '';
+  const d = v.distDelta==null ? '' : ` · <span class="${v.distDelta>0?'up':v.distDelta<0?'dn':''}">${sgn(v.distDelta)}</span>`;
+  return `<span class="dd"><b>${Math.round(v.distKm)}</b> km${d}</span>`; }
+function sortBy(k){ SORT = {k, d: SORT.k===k ? -SORT.d : 1}; render(); }
+
+const ST_X = {move:'Hərəkətdə',stop:'Dayanıb',idle:'Boşda işləyir',offline:'Offline'};
+const dur = h => { const m = Math.round(h*60); if (!m) return ''; if (m < 60) return m+' dəq'; const d = Math.floor(m/1440), r = m%1440; return (d ? d+' gün ' : '') + Math.floor(r/60)+' s '+p2(r%60)+' dəq'; };
+let LOGO = null;
+async function saveXlsx(name, ...args){
+  if (!LOGO) try { LOGO = new Uint8Array(await (await fetch('yollar-logo.png')).arrayBuffer()); } catch {}
+  const blob = XLSX_MINI.build(...args, LOGO);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+}
+function exportLive(){
+  const rows = filtered(), t = th(), r1 = x => Math.round(x*10)/10;
+  const data = rows.map(v => [v.plate, v.area, v.direction, v.monthKm ?? '', ST_X[v.status], (v.stopAtLeast ? '≥ ' : '') + dur(v.stopHours), v.stopHours ? r1(v.stopHours) : '',
+    note(v) || '', v.speed, v.dayKm ?? '', fmt(v.lastSignal)]);
+  const kinds = rows.map(v => v.status === 'offline' ? 'g' : isLong(v) ? 'r' : 'n');
+  saveXlsx(`dispecer-anliq-${iso(new Date())}.xlsx`, 'Yollar GPS – Dispeçer hesabatı (anlıq vəziyyət)',
+    `Yaradılıb: ${fmt(Date.now())}   ·   Uzun dayanacaq həddi: ${t} saat   ·   Wialon məlumatı   ·   İstiqamət: ↑ Bakıdan çıxır, ↓ Bakıya gəlir, P dayanıb`,
+    [{h:'Maşın nömrəsi',t:'L'},{h:'Ərazi',t:'L'},{h:'İstiqamət',t:'D'},{h:'Aylıq km',t:'I'},{h:'Status',t:'C'},
+     {h:'Dayanma müddəti',t:'L'},{h:'Saat',t:'H',min:7},{h:'Dayanacaq qeydi',t:'C'},{h:'Cari sürət (km/s)',t:'I'},{h:'Günlük km',t:'I'},{h:'Son siqnal vaxtı',t:'T'}],
+    data, kinds,
+    [`CƏMİ: ${rows.length} maşın`, '', '', rows.reduce((a,v)=>a+(v.monthKm||0),0), '', '', '', '', '', rows.reduce((a,v)=>a+(v.dayKm||0),0), '']);
+}
+
+// ---- period ----
+const iso = d => `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+function thisMonth(){ const d = new Date(); $('from').value = iso(new Date(d.getFullYear(), d.getMonth(), 1)); $('to').value = iso(d); loadPeriod(); }
+function lastMonth(){ const d = new Date(); $('from').value = iso(new Date(d.getFullYear(), d.getMonth()-1, 1)); $('to').value = iso(new Date(d.getFullYear(), d.getMonth(), 0)); loadPeriod(); }
+$('from').onchange = $('to').onchange = () => loadPeriod();
+let PDATA = [];
+const PCOLS = [['plate','Maşın nömrəsi'],['group','Qrup'],['km','Yürüş, km','num'],['moveH','Hərəkət, saat','num'],['stopH','Dayanma, saat','num'],['longStops','Uzun dayanacaq (sayı)','num'],['offlineH','Offline, saat','num']];
+let PSEQ = 0;
+async function loadPeriod(){ if (!$('from').value) { thisMonth(); return; }
+  const seq = ++PSEQ; PDATA = []; renderPeriod();
+  const msg = t => `<tr><td colspan="7" class="empty">${t}</td></tr>`;
+  WI = YollarData.info();
+  if (!WI.ready) { $('pBody').innerHTML = msg(WI.error ? '⚠ ' + esc(WI.error) : 'Wialon-a qoşulur…'); if (!WI.error) setTimeout(() => { if (seq === PSEQ) loadPeriod(); }, 2000); return; }
+  $('pBody').innerHTML = msg('Wialon hesabatı hazırlanır…');
+  try { const rows = await YollarData.period($('from').value, $('to').value, th()); if (seq !== PSEQ) return; PDATA = rows; renderPeriod(); }
+  catch (e) { if (seq === PSEQ) $('pBody').innerHTML = msg('⚠ ' + esc(e.message)); } }
+function pFiltered(){ const g = $('pGroup').value; return PDATA.filter(v => !g || v.group===g); }
+function renderPeriod(){
+  const rows = pFiltered().sort((a,b)=>b.km-a.km);
+  $('pHead').innerHTML = PCOLS.map(([k,l,c]) => `<th class="${c||''}">${l}</th>`).join('');
+  $('pBody').innerHTML = rows.map(v => `<tr>${PCOLS.map(([k,,c]) => `<td class="${c||''}">${k==='plate'?`<span class="lp"><i>AZ</i><span>${esc(v[k])}</span></span>`:v[k]==null?'<span class="muted" title="Bu Wialon-da «əlaqə problemləri» cədvəli yoxdur">—</span>':typeof v[k]==='number'?v[k].toLocaleString('ru-RU'):esc(v[k])}</td>`).join('')}</tr>`).join('');
+  const sum = k => rows.reduce((a,v)=>a+v[k],0).toLocaleString('ru-RU');
+  $('pFoot').innerHTML = `<tr><td>CƏMİ: ${rows.length}</td><td></td><td class="num">${sum('km')}</td><td class="num">${(Math.round(rows.reduce((a,v)=>a+v.moveH,0)*10)/10).toLocaleString('ru-RU')}</td><td></td><td class="num">${sum('longStops')}</td><td></td></tr>`;
+}
+function exportPeriod(){
+  const rows = pFiltered().sort((a,b)=>b.km-a.km), f = $('from').value, t = $('to').value, o = v => v.offlineH == null ? '' : v.offlineH;
+  saveXlsx(`dispecer-yekun-${f}_${t}.xlsx`, `Yollar GPS – Dövr yekunu (${f} – ${t})`, `Yaradılıb: ${fmt(Date.now())}   ·   Wialon məlumatı   ·   Uzun dayanacaq həddi: ${th()} saat`,
+    [{h:'Maşın nömrəsi',t:'L'},{h:'Qrup',t:'L'},{h:'Yürüş (km)',t:'I'},{h:'Hərəkət (saat)',t:'H'},{h:'Dayanma (saat)',t:'H'},{h:'Uzun dayanacaq (sayı)',t:'I'},{h:'Offline (saat)',t:'H'}],
+    rows.map(v => [v.plate, v.group, v.km, v.moveH, v.stopH, v.longStops, o(v)]), [],
+    [`CƏMİ: ${rows.length}`, '', rows.reduce((a,v)=>a+v.km,0), Math.round(rows.reduce((a,v)=>a+v.moveH,0)*10)/10, '', rows.reduce((a,v)=>a+v.longStops,0), '']);
+}
+
+setInterval(() => { const d = new Date(); $('clock').textContent = d.toLocaleDateString('az') + ' ' + d.toLocaleTimeString('az'); }, 1000);
+YollarData.start().then(load, load);
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>
