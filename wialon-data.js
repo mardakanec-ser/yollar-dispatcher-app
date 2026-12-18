@@ -148,8 +148,10 @@
       const res = await search('avl_resource', 0x1 | 0x8);
       const items = res.items || [];
       const hasOurs = r => Object.values(r.flds || {}).some(f => String(f.n).startsWith(FIELD));
-      const r = items.find(hasOurs) || items.find(x => (x.uacl & 0x40) && (x.uacl & 0x200)) || items.find(x => x.uacl & 0x40) || items[0];
-      this.resId = r ? r.id : null;
+      let bact = null; // the user's own account = the client's resource
+      try { const me = await call('core/search_item', { id: wialon.core.Session.getInstance().getCurrUser().getId(), flags: 0x1 }); bact = me.item && me.item.bact; } catch {}
+      const r = (bact && items.find(x => x.id === bact)) || items.find(hasOurs) || items.find(x => (x.uacl & 0x40) && (x.uacl & 0x200)) || items.find(x => x.uacl & 0x40) || items[0];
+      this.resId = r ? r.id : null; this.resName = r ? r.nm : '';
       this.fields = r ? Object.values(r.flds || {}) : [];
       this.mode = r && (r.uacl === undefined || (r.uacl & 0x40)) ? 'resource' : 'browser';
       return this.resId;
@@ -425,7 +427,7 @@
       };
     });
   }
-  function info() { return { user: userName, error: S.error, ready: S.ready, units: S.units.size, kmDone: S.kmDone, kmTotal: S.kmTotal, kmMethod: S.kmMethod, store: S.store, groups: S.groups }; }
+  function info() { return { resName: Store.resName, user: userName, error: S.error, ready: S.ready, units: S.units.size, kmDone: S.kmDone, kmTotal: S.kmTotal, kmMethod: S.kmMethod, store: S.store, groups: S.groups }; }
 
   window.YollarData = { start, snapshot, info, period, _test: { hours, num, Store, S } };
 })();

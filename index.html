@@ -260,6 +260,7 @@ function showMode(){
   b.className = 'demo real';
   b.textContent = `● Wialon${WI.user ? ' · ' + WI.user : ''} · ${WI.units} obyekt${d < DATA.length ? ` · yürüş hesablanır ${d}/${DATA.length}` : ''} · hər 30 san`
     + (WI.store === 'browser' ? ' · aylıq km bu brauzerdə saxlanır' : '');
+  b.title = WI.store === 'resource' ? 'Aylıq km resursda saxlanır: ' + (WI.resName || '') + ' (yollar_km_…)' : '';
 }
 let DATA = [], NOW = Date.now(), SORT = {k:'plate',d:1}, KPI = '';
 const $ = id => document.getElementById(id);
