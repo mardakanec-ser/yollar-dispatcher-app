@@ -103,11 +103,6 @@ nav button.on{background:var(--yasil);color:#fff;box-shadow:0 4px 14px #3fb52a66
 .btn.g:hover{transform:translateY(-1px);box-shadow:0 10px 20px -8px #2f9a1dcc}
 .btn.s{background:var(--boz-ton);color:var(--metn)} .btn.s:hover{background:#e2e8e3}
 .btn svg{width:17px;height:17px}
-.per{display:flex;align-items:center;gap:4px;padding:3px;border-radius:12px;background:var(--boz-ton);font-size:13px;font-weight:700}
-.per>b{padding:0 6px 0 8px;color:var(--boz)}
-.per button{border:0;background:transparent;padding:6px 11px;border-radius:9px;font-weight:800;cursor:pointer;color:var(--boz)}
-.per button.on{background:#fff;color:var(--yasil-metn);box-shadow:0 1px 4px #0b3a1422}
-.per input{border:1.5px solid var(--kenar);border-radius:9px;padding:4px 6px;font-weight:700;background:#fff}
 
 .dirhint{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:10px 20px;background:linear-gradient(90deg,#f3f8f1,#fbfdfb);border-top:1px solid var(--kenar);border-bottom:1px solid var(--kenar);font-size:12.5px;color:var(--boz);font-weight:600}
 .dirhint strong{color:var(--metn)}
@@ -191,10 +186,6 @@ tr.off .area svg{color:#a3aca6}
           <option value="">Bütün statuslar</option><option value="move">Hərəkətdə</option><option value="stop">Dayanıb</option>
           <option value="idle">Boşda işləyir</option><option value="offline">Offline</option><option value="long">Uzun dayanacaq</option>
         </select>
-        <div class="per" id="per"><b>Dövr km:</b>
-          <button data-p="y" onclick="setPer('y')">Dünən</button><button data-p="dby" onclick="setPer('dby')">Srağagün</button><button data-p="c" onclick="setPer('c')">Seçilmiş dövr</button>
-          <span id="perC" style="display:none"><input type="date" id="pkFrom" onchange="loadPer()"> — <input type="date" id="pkTo" onchange="loadPer()"></span>
-        </div>
         <div class="sp"></div>
         <label class="th-box">Uzun dayanacaq həddi <input id="th" type="number" min="0.5" step="0.5" value="2" oninput="saveTh();render()"> saat</label>
         <button class="btn g" onclick="exportLive()"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel-ə yüklə</button>
@@ -258,7 +249,7 @@ const ICON = {
 const ST = {move:'Hərəkətdə',stop:'Dayanıb',idle:'Boşda işləyir',offline:'Offline'};
 const COLS = [
   ['plate','Maşın nömrəsi'],['area','Ərazi'],['direction','İstiqamət'],['monthKm','Aylıq km','num'],['status','Status'],
-  ['stopHours','Dayanma müddəti','num'],['note','Dayanacaq qeydi'],['speed','Cari sürət, km/s','num'],['dayKm','Günlük km','num'],['periodKm','Dövr km','num'],['lastSignal','Son siqnal']
+  ['stopHours','Dayanma müddəti','num'],['note','Dayanacaq qeydi'],['speed','Cari sürət, km/s','num'],['dayKm','Günlük km','num'],['lastSignal','Son siqnal']
 ];
 let WI = {};
 function showMode(){
@@ -291,7 +282,6 @@ function setStatus(s){ KPI = s; $('fStatus').value = s; render(); }
 
 async function load(){
   try { DATA = YollarData.snapshot(); NOW = Date.now(); WI = YollarData.info(); showMode();
-    if (PER.km) DATA.forEach(v => v.periodKm = Math.round(PER.km[v.id] || 0)); else if (!PER.busy && WI.kmMethod) loadPer();
     fillSelect($('fGroup'), WI.groups); fillSelect($('pGroup'), WI.groups);
     fillSelect($('fArea'), [...new Set(DATA.map(v => v.area))].sort((a,b)=>a.localeCompare(b,'az')));
     render(); } catch(e) { console.error(e); }
@@ -304,24 +294,6 @@ function filtered(){
   return DATA.filter(v => (!q || v.plate.toUpperCase().includes(q)) && (!g || v.group===g) && (!a || v.area===a)
     && (!s || (s==='long' ? isLong(v) : v.status===s)));
 }
-// ---- km for chosen dates ----
-let PER = { p: localStorage.getItem('dr_per') || 'y', km: null, busy: false, seq: 0 };
-const dmy = s => s.split('-').reverse().slice(0,2).join('.');
-function perDates(){ const d = new Date(), day = n => iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n));
-  if (PER.p === 'y') return [day(1), day(1)]; if (PER.p === 'dby') return [day(2), day(2)];
-  if (!$('pkFrom').value) { $('pkFrom').value = day(7); $('pkTo').value = day(1); }
-  return $('pkFrom').value <= $('pkTo').value ? [$('pkFrom').value, $('pkTo').value] : [$('pkTo').value, $('pkFrom').value]; }
-function perLabel(){ const [f,t] = perDates(); return f === t ? dmy(f) : dmy(f)+'–'+dmy(t); }
-function setPer(p){ PER.p = p; localStorage.setItem('dr_per', p); loadPer(); }
-async function loadPer(){
-  document.querySelectorAll('#per button').forEach(b => b.classList.toggle('on', b.dataset.p === PER.p));
-  $('perC').style.display = PER.p === 'c' ? '' : 'none';
-  const seq = ++PER.seq, [f, t] = perDates(); PER.km = null; PER.busy = true; DATA.forEach(v => v.periodKm = null); render();
-  if (!WI.kmMethod) { PER.busy = false; return; }
-  try { const km = await YollarData.datesKm(f, t); if (seq !== PER.seq) return; PER.km = km; DATA.forEach(v => v.periodKm = Math.round(km[v.id] || 0)); }
-  catch (e) { if (seq === PER.seq) { PER.km = {}; console.error(e); } }
-  finally { if (seq === PER.seq) { PER.busy = false; render(); } }
-}
 function render(){
   // KPIs
   const c = {all:DATA.length, move:0, stop:0, idle:0, offline:0, long:0};
@@ -333,7 +305,7 @@ function render(){
       <div class="row"><b>${n}</b><div class="ic">${ICON[ic]}</div></div><div class="lb">${l}</div>
       <div class="bar"><i style="width:${k?pc:100}%"></i></div><div class="pc">${k?pc+'% park':'bütün park'}</div></div>`; }).join('')
   // header
-  $('head').innerHTML = COLS.map(([k,l,cls]) => [k, k==='periodKm' ? 'Km · '+perLabel() : l, cls]).map(([k,l,cls]) => `<th class="${cls||''}" onclick="sortBy('${k}')">${l} ${SORT.k===k?`<span class="ar">${SORT.d>0?'▲':'▼'}</span>`:''}</th>`).join('');
+  $('head').innerHTML = COLS.map(([k,l,cls]) => `<th class="${cls||''}" onclick="sortBy('${k}')">${l} ${SORT.k===k?`<span class="ar">${SORT.d>0?'▲':'▼'}</span>`:''}</th>`).join('');
   // rows
   const rows = filtered().sort((a,b) => { const k = SORT.k; let x = k==='note'?note(a):a[k], y = k==='note'?note(b):b[k]; if (x==null) x=-1; if (y==null) y=-1;
     return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y),'az')) * SORT.d; });
@@ -351,11 +323,10 @@ function render(){
       <td>${n==='Uzun dayanacaq'?`<span class="note-long">${ICON.warn}Uzun dayanacaq</span>`:n==='P'?'<span class="note-p">P</span>':n?`<span class="muted">${esc(n)}</span>`:''}</td>
       <td class="num"><span class="spd">${v.speed ? `<span class="sb"><i style="width:${Math.min(100,v.speed)}%"></i></span>${v.speed}` : '<span class="muted">0</span>'}</span></td>
       <td class="num">${v.dayKm==null?'<span class="skel" title="Yürüş hesablanır…"></span>':v.dayKm}</td>
-      <td class="num">${PER.km==null?'<span class="skel" title="Yürüş hesablanır…"></span>':(v.periodKm||0).toLocaleString('ru-RU')}</td>
       <td>${fmt(v.lastSignal)}<span class="ago ${stale?'bad':''}">${ago(v.lastSignal)}</span></td></tr>`; }).join('')
-    : `<tr><td colspan="11" class="empty">Filtrə uyğun maşın yoxdur</td></tr>`;
+    : `<tr><td colspan="10" class="empty">Filtrə uyğun maşın yoxdur</td></tr>`;
   $('cnt').textContent = rows.length + ' / ' + DATA.length;
-  $('foot').innerHTML = `<tr><td>CƏMİ: ${rows.length} maşın</td><td></td><td></td><td class="num">${kmCell(rows)}</td><td></td><td></td><td></td><td></td><td class="num">${rows.reduce((a,v)=>a+(v.dayKm||0),0)}</td><td class="num">${PER.km==null?'':rows.reduce((a,v)=>a+(v.periodKm||0),0).toLocaleString('ru-RU')}</td><td></td></tr>`;
+  $('foot').innerHTML = `<tr><td>CƏMİ: ${rows.length} maşın</td><td></td><td></td><td class="num">${kmCell(rows)}</td><td></td><td></td><td></td><td></td><td class="num">${rows.reduce((a,v)=>a+(v.dayKm||0),0)}</td><td></td></tr>`;
 }
 const sgn = d => (d>0?'+':d<0?'−':'±') + Math.abs(d).toFixed(1);
 function kmCell(rows){
@@ -386,14 +357,14 @@ async function saveXlsx(name, ...args){
 function exportLive(){
   const rows = filtered(), t = th(), r1 = x => Math.round(x*10)/10;
   const data = rows.map(v => [v.plate, v.area, v.direction, v.monthKm ?? '', ST_X[v.status], (v.stopAtLeast ? '≥ ' : '') + dur(v.stopHours), v.stopHours ? r1(v.stopHours) : '',
-    note(v) || '', v.speed, v.dayKm ?? '', PER.km ? (v.periodKm ?? 0) : '', fmt(v.lastSignal)]);
+    note(v) || '', v.speed, v.dayKm ?? '', fmt(v.lastSignal)]);
   const kinds = rows.map(v => v.status === 'offline' ? 'g' : isLong(v) ? 'r' : 'n');
   saveXlsx(`dispecer-anliq-${iso(new Date())}.xlsx`, 'Yollar GPS – Dispeçer hesabatı (anlıq vəziyyət)',
     `Yaradılıb: ${fmt(Date.now())}   ·   Uzun dayanacaq həddi: ${t} saat   ·   Wialon məlumatı   ·   İstiqamət: ↑ Bakıdan çıxır, ↓ Bakıya gəlir, P dayanıb`,
     [{h:'Maşın nömrəsi',t:'L'},{h:'Ərazi',t:'L'},{h:'İstiqamət',t:'D'},{h:'Aylıq km',t:'I'},{h:'Status',t:'C'},
-     {h:'Dayanma müddəti',t:'L'},{h:'Saat',t:'H',min:7},{h:'Dayanacaq qeydi',t:'C'},{h:'Cari sürət (km/s)',t:'I'},{h:'Günlük km',t:'I'},{h:'Km · '+perLabel(),t:'I'},{h:'Son siqnal vaxtı',t:'T'}],
+     {h:'Dayanma müddəti',t:'L'},{h:'Saat',t:'H',min:7},{h:'Dayanacaq qeydi',t:'C'},{h:'Cari sürət (km/s)',t:'I'},{h:'Günlük km',t:'I'},{h:'Son siqnal vaxtı',t:'T'}],
     data, kinds,
-    [`CƏMİ: ${rows.length} maşın`, '', '', rows.reduce((a,v)=>a+(v.monthKm||0),0), '', '', '', '', '', rows.reduce((a,v)=>a+(v.dayKm||0),0), PER.km ? rows.reduce((a,v)=>a+(v.periodKm||0),0) : '', '']);
+    [`CƏMİ: ${rows.length} maşın`, '', '', rows.reduce((a,v)=>a+(v.monthKm||0),0), '', '', '', '', '', rows.reduce((a,v)=>a+(v.dayKm||0),0), '']);
 }
 
 // ---- period ----
@@ -429,7 +400,6 @@ function exportPeriod(){
 }
 
 setInterval(() => { const d = new Date(); $('clock').textContent = d.toLocaleDateString('az') + ' ' + d.toLocaleTimeString('az'); }, 1000);
-document.querySelectorAll('#per button').forEach(b => b.classList.toggle('on', b.dataset.p === PER.p)); $('perC').style.display = PER.p === 'c' ? '' : 'none';
 YollarData.start().then(load, load);
 load(); setInterval(load, 5000);
 </script>
