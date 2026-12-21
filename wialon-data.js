@@ -232,6 +232,9 @@
     if (d && d.index !== hms.index) h += Number(d[1]) * 24;
     return h;
   }
+  // a report result lives in the session until cleanup: run one report sequence at a time
+  let repLock = Promise.resolve();
+  function withReport(fn) { const p = repLock.then(fn, fn); repLock = p.catch(() => {}); return p; }
   async function runReport(tables, ids, from, to) {
     if (!ids.length || !Store.resId) return null;
     const tpl = { id: 0, n: 'yollar_tmp', ct: 'avl_unit_group', p: '', tbl: tables.map(t => ({ n: t.n, l: t.n, c: t.c, cl: t.c, s: '', sl: '', p: '', sch: { f1: 0, f2: 0, t1: 0, t2: 0, m: 0, y: 0, w: 0 }, f: 0x10 })) };
@@ -249,8 +252,7 @@
   }
   const colOf = (t, name, re) => { const i = t.types.indexOf(name); return i >= 0 ? i : Math.max(1, t.header.findIndex(h => re.test(h))); };
   async function reportKm(ids, from, to) { // Map(unitId → km)
-    const t = await runReport([{ n: 'unit_group_trips', c: 'mileage' }], ids, from, to);
-    await call('report/cleanup_result', {});
+    const t = await withReport(async () => { const r = await runReport([{ n: 'unit_group_trips', c: 'mileage' }], ids, from, to); await call('report/cleanup_result', {}); return r; });
     const out = new Map(ids.map(id => [id, 0]));
     const tb = t && t[0]; if (!tb) return out;
     const col = colOf(tb, 'mileage', /mileage|пробег|yürüş|km/i);
@@ -362,7 +364,8 @@
     } catch {}
     return connTable;
   }
-  async function period(fromDay, toDay, thresholdH) {
+  function period(fromDay, toDay, thresholdH) { return withReport(() => periodRun(fromDay, toDay, thresholdH)); }
+  async function periodRun(fromDay, toDay, thresholdH) {
     if (!Store.resId) throw new Error('«Dövr yekunu» üçün hesabat resursu lazımdır: istifadəçinin resursa hesabat hüququ yoxdur');
     const [y1, m1, d1] = fromDay.split('-').map(Number), [y2, m2, d2] = toDay.split('-').map(Number);
     const from = Math.floor(new Date(y1, m1 - 1, d1) / 1000), to = Math.min(nowS(), Math.floor(new Date(y2, m2 - 1, d2 + 1) / 1000) - 1);
@@ -391,6 +394,28 @@
       for (const r of cn.rows) { const o = out.get(r.uid); if (o) o.offlineH = Math.round(hours(cellText(r.c[du])) * 10) / 10; } }
     await call('report/cleanup_result', {});
     return [...out.values()];
+  }
+
+  // ---------- km for chosen dates (live table column) ----------
+  function msgsKm(msgs) {
+    let prev = null, km = 0;
+    for (const m of msgs) {
+      const pt = [m.pos.y, m.pos.x, m.t, m.pos.s || 0];
+      if (prev) { const d = hav(prev, pt), dtH = Math.max(1, pt[2] - prev[2]) / 3600; if ((pt[3] > MOVE_KMH || prev[3] > MOVE_KMH) && d < dtH * 200 + 0.5) km += d; }
+      prev = pt;
+    }
+    return km;
+  }
+  async function datesKm(fromDay, toDay, onProgress) { // {unitId: km}
+    const [y1, m1, d1] = fromDay.split('-').map(Number), [y2, m2, d2] = toDay.split('-').map(Number);
+    const from = Math.floor(new Date(y1, m1 - 1, d1) / 1000), to = Math.min(nowS(), Math.floor(new Date(y2, m2 - 1, d2 + 1) / 1000) - 1);
+    const ids = [...S.units.keys()], out = {};
+    if (S.kmMethod === 'report') {
+      try { const m = await reportKm(ids, from, to); for (const id of ids) out[id] = m.get(id) || 0; return out; }
+      catch (e) { if (e.code === 1) throw e; }
+    }
+    for (let i = 0; i < ids.length; i++) { out[ids[i]] = msgsKm(await loadMsgs(ids[i], from, to)); if (onProgress) onProgress(i + 1, ids.length); }
+    return out;
   }
 
   // ---------- lifecycle ----------
@@ -435,5 +460,5 @@
   }
   function info() { return { resName: Store.resName, user: userName, error: S.error, ready: S.ready, units: S.units.size, kmDone: S.kmDone, kmTotal: S.kmTotal, kmMethod: S.kmMethod, store: S.store, groups: S.groups }; }
 
-  window.YollarData = { start, snapshot, info, period, _test: { hours, num, Store, S } };
+  window.YollarData = { start, snapshot, info, period, datesKm, _test: { hours, num, Store, S } };
 })();
