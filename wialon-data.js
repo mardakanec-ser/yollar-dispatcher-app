@@ -253,6 +253,9 @@
     if (d && d.index !== hms.index) h += Number(d[1]) * 24;
     return h;
   }
+  // The session holds one report result: a report must be run and read to the end before the next one starts.
+  let reportChain = Promise.resolve();
+  function withReport(fn) { const p = reportChain.then(fn, fn); reportChain = p.catch(() => {}); return p; }
   async function runReport(tables, ids, from, to) {
     if (!ids.length || !Store.resId) return null;
     const tpl = { id: 0, n: 'yollar_tmp', ct: 'avl_unit_group', p: '', tbl: tables.map(t => ({ n: t.n, l: t.n, c: t.c, cl: t.c, s: '', sl: '', p: '', sch: { f1: 0, f2: 0, t1: 0, t2: 0, m: 0, y: 0, w: 0 }, f: 0x10 })) };
@@ -269,7 +272,8 @@
     return out; // caller cleans up after reading sub-rows if needed
   }
   const colOf = (t, name, re) => { const i = t.types.indexOf(name); return i >= 0 ? i : Math.max(1, t.header.findIndex(h => re.test(h))); };
-  async function reportKm(ids, from, to) { // Map(unitId → km)
+  const reportKm = (ids, from, to) => withReport(() => reportKmRun(ids, from, to));
+  async function reportKmRun(ids, from, to) { // Map(unitId → km)
     const t = await runReport([{ n: 'unit_group_trips', c: 'mileage' }], ids, from, to);
     await call('report/cleanup_result', {});
     const out = new Map(ids.map(id => [id, 0]));
@@ -382,7 +386,10 @@
     S.lastPassMs = Date.now() - t0;
   }
 
-  // ---------- period summary (one report over the selected units) ----------
+  // ---------- period summary (reports over small parts of the units) ----------
+  // One report for the whole park and a month can exceed the server's time limit for a report (error 5), so units go in parts.
+  // A part that still fails is halved; a single unit that fails is left out and named in the result.
+  const PART = 10, QUICK_FAIL_MS = 20e3, MAX_FAILED = 3;
   let connTable;
   async function connectionTable() { // "connection problems" group table, if this Wialon has one
     if (connTable !== undefined) return connTable;
@@ -395,12 +402,34 @@
     } catch {}
     return connTable;
   }
-  async function period(fromDay, toDay, thresholdH) {
+  // onProgress(done, total) → { rows, failed: [plates left out] }
+  async function period(fromDay, toDay, thresholdH, onProgress = () => {}) {
     if (!Store.resId) throw new Error('«Dövr yekunu» üçün hesabat resursu lazımdır: istifadəçinin resursa hesabat hüququ yoxdur');
     const [y1, m1, d1] = fromDay.split('-').map(Number), [y2, m2, d2] = toDay.split('-').map(Number);
     const from = Math.floor(new Date(y1, m1 - 1, d1) / 1000), to = Math.min(nowS(), Math.floor(new Date(y2, m2 - 1, d2 + 1) / 1000) - 1);
-    const units = [...S.units.values()], ids = units.map(u => u.id);
-    const conn = await connectionTable();
+    const units = [...S.units.values()], rows = [], failed = [];
+    let conn = await connectionTable(), size = PART, i = 0;
+    onProgress(0, units.length);
+    while (i < units.length) {
+      const part = units.slice(i, i + size); let t0 = Date.now();
+      try {
+        rows.push(...await withReport(() => { t0 = Date.now(); return periodPart(part, from, to, thresholdH, conn); }));
+        i += part.length;
+      } catch (e) {
+        if (e.code !== 5 && e.code !== 6) throw e;
+        const quick = Date.now() - t0 < QUICK_FAIL_MS;
+        if (conn && !rows.length && (quick || part.length === 1)) { conn = null; continue; } // maybe the server cannot build the optional offline table
+        if (part.length > 1) { size = Math.max(1, Math.floor(part.length / 2)); continue; }
+        failed.push(part[0].name); i++; size = PART;
+        if (failed.length > MAX_FAILED || (!rows.length && (!quick || i >= units.length))) throw new Error(`${e.message} · ${part[0].name} · ${Math.round((Date.now() - t0) / 1000)} san`);
+      }
+      onProgress(i, units.length);
+    }
+    if (!conn) for (const r of rows) r.offlineH = null;
+    return { rows, failed };
+  }
+  async function periodPart(units, from, to, thresholdH, conn) {
+    const ids = units.map(u => u.id);
     const tables = [{ n: 'unit_group_trips', c: 'mileage,duration' }, { n: 'unit_group_stops', c: 'duration' }];
     if (conn) tables.push(conn);
     const t = await runReport(tables, ids, from, to);

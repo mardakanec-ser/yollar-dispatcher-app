@@ -109,7 +109,7 @@ nav button.on{background:var(--yasil);color:#fff;box-shadow:0 4px 14px #3fb52a66
 .pst:empty{display:none}
 .pst.run{background:var(--sari-ton);color:#7a4c06} .pst.ok{background:var(--yasil-ton);color:var(--yasil-metn)} .pst.bad{background:var(--qirmizi-ton);color:#b23a2a}
 .pst .spin{width:18px;height:18px;border-radius:50%;border:3px solid #e0921840;border-top-color:var(--sari);animation:rot .8s linear infinite}
-.pst.run:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:30%;background:var(--sari);animation:slide 1.4s ease-in-out infinite}
+.pst.run:not(.part):after{content:"";position:absolute;left:0;bottom:0;height:3px;width:30%;background:var(--sari);animation:slide 1.4s ease-in-out infinite}
 @keyframes rot{to{transform:rotate(360deg)}}
 @keyframes slide{from{left:-30%}to{left:100%}}
 
@@ -387,14 +387,14 @@ function lastMonth(){ setMonth(1); }
 // own dates: nothing starts until "Hesabla" is pressed; the old result is removed because it is for other dates
 const datesOk = () => !!$('from').value && !!$('to').value && $('from').value <= $('to').value;
 $('from').onchange = $('to').onchange = () => { PDATA = []; periodStatus('', ''); periodBusy(false); $('bThis').classList.remove('on'); $('bLast').classList.remove('on'); renderPeriod(); };
-let PDATA = [], PTH = null;   // PTH = long-stop threshold the shown result was counted with
+let PDATA = [], PFAIL = [], PTH = null;   // PTH = long-stop threshold the shown result was counted with
 const PCOLS = [['plate','Maşın nömrəsi'],['group','Qrup'],['km','Yürüş, km','num'],['moveH','Hərəkət, saat','num'],['stopH','Dayanma, saat','num'],['longStops','Uzun dayanacaq (sayı)','num'],['offlineH','Offline, saat','num']];
 let PSEQ = 0, PRUN = null;   // PRUN = the period being calculated: {key, label, t0, timer}
 const dmy = d => d.split('-').reverse().join('.');
 const secs = ms => { const s = Math.round(ms/1000); return s < 60 ? s+' san' : Math.floor(s/60)+' dəq '+p2(s%60)+' san'; };
 function periodStatus(cls, html){ $('pStat').className = 'pst ' + cls; $('pStat').innerHTML = html; }
 function periodTick(){ if (!PRUN) return; const ms = Date.now() - PRUN.t0;
-  periodStatus('run', `<i class="spin"></i><span>${WI.ready ? 'Hesabat hazırlanır' : 'Wialon-a qoşulur'}: ${PRUN.label} · ${secs(ms)}</span>${ms > 15e3 ? '<span>Uzun dövr üçün bir az vaxt lazımdır, səhifəni bağlamayın</span>' : ''}`); }
+  periodStatus('run', `<i class="spin"></i><span>${WI.ready ? 'Hesabat hazırlanır' : 'Wialon-a qoşulur'}: ${PRUN.label}${PRUN.total ? ` · ${PRUN.done}/${PRUN.total} maşın` : ''} · ${secs(ms)}</span>${ms > 15e3 ? '<span>Uzun dövr üçün bir az vaxt lazımdır, səhifəni bağlamayın</span>' : ''}`); }
 function periodBusy(on){ $('bThis').disabled = $('bLast').disabled = $('from').disabled = $('to').disabled = on; $('bGo').disabled = on || !datesOk(); $('bPx').disabled = on || !PDATA.length;
   [['bThis',0],['bLast',1]].forEach(([id,back]) => $(id).classList.toggle('on', monthRange(back).join() === $('from').value+','+$('to').value)); }
 function periodEnd(cls, html){ clearInterval(PRUN.timer); PRUN = null; periodBusy(false); periodStatus(cls, html); renderPeriod(); }
@@ -406,8 +406,8 @@ async function loadPeriod(){ if (!datesOk()) return;
   PDATA = []; WI = YollarData.info(); periodBusy(true); periodTick(); run.timer = setInterval(periodTick, 1000); renderPeriod();
   try {
     while (!WI.ready) { if (WI.error) throw new Error(WI.error); await new Promise(ok => setTimeout(ok, 1000)); if (seq !== PSEQ) return; WI = YollarData.info(); }
-    const rows = await YollarData.period(f, t, h); if (seq !== PSEQ) return;
-    PDATA = rows; PTH = h; periodEnd('ok', `<span>✓ Hesabat hazırdır: ${run.label} · ${rows.length} maşın · uzun dayanacaq həddi ${h} saat · ${secs(Date.now() - run.t0)}</span>`);
+    const { rows, failed } = await YollarData.period(f, t, h, (done, total) => { run.done = done; run.total = total; if (PRUN === run) periodTick(); }); if (seq !== PSEQ) return;
+    PDATA = rows; PFAIL = failed; PTH = h; periodEnd(failed.length ? 'run part' : 'ok', `<span>${failed.length ? `⚠ Hesablanmayan maşınlar: ${esc(failed.join(', '))} · Qalanı hazırdır:` : '✓ Hesabat hazırdır:'} ${run.label} · ${rows.length} maşın · uzun dayanacaq həddi ${h} saat · ${secs(Date.now() - run.t0)}</span>`);
   } catch (e) { if (seq === PSEQ) periodEnd('bad', `<span>⚠ Hesabat alınmadı: ${run.label} · ${esc(e.message)}</span>`); } }
 function pFiltered(){ const g = $('pGroup').value; return PDATA.filter(v => !g || v.group===g); }
 function renderPeriod(){
@@ -420,7 +420,7 @@ function renderPeriod(){
 }
 function exportPeriod(){
   const rows = pFiltered().sort((a,b)=>b.km-a.km), f = $('from').value, t = $('to').value, o = v => v.offlineH == null ? '' : v.offlineH;
-  saveXlsx(`dispecer-yekun-${f}_${t}.xlsx`, `Yollar GPS – Dövr yekunu (${f} – ${t})`, `Yaradılıb: ${fmt(Date.now())}   ·   Wialon məlumatı   ·   Uzun dayanacaq həddi: ${PTH} saat`,
+  saveXlsx(`dispecer-yekun-${f}_${t}.xlsx`, `Yollar GPS – Dövr yekunu (${f} – ${t})`, `Yaradılıb: ${fmt(Date.now())}   ·   Wialon məlumatı   ·   Uzun dayanacaq həddi: ${PTH} saat${PFAIL.length ? `   ·   Hesablanmayan maşınlar: ${PFAIL.join(', ')}` : ''}`,
     [{h:'Maşın nömrəsi',t:'L'},{h:'Qrup',t:'L'},{h:'Yürüş (km)',t:'I'},{h:'Hərəkət (saat)',t:'H'},{h:'Dayanma (saat)',t:'H'},{h:'Uzun dayanacaq (sayı)',t:'I'},{h:'Offline (saat)',t:'H'}],
     rows.map(v => [v.plate, v.group, v.km, v.moveH, v.stopH, v.longStops, o(v)]), [],
     [`CƏMİ: ${rows.length}`, '', rows.reduce((a,v)=>a+v.km,0), Math.round(rows.reduce((a,v)=>a+v.moveH,0)*10)/10, '', rows.reduce((a,v)=>a+v.longStops,0), '']);
