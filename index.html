@@ -302,8 +302,8 @@ function fillSelect(sel, items){ const cur = sel.value, first = sel.options[0].o
 
 function filtered(){
   const q = $('q').value.trim().toUpperCase(), g = $('fGroup').value, a = $('fArea').value, s = $('fStatus').value;
-  return DATA.filter(v => (!q || v.plate.toUpperCase().includes(q)) && (!g || v.group===g) && (!a || v.area===a)
-    && (!s || (s==='long' ? isLong(v) : v.status===s)));
+  return DATA.filter(v => (!q || v.plate.toUpperCase().includes(q)) && YollarData.inGroup(v.id, g) && (!a || v.area===a)
+    && (!s || (s==='long' ? isLong(v) : v.status===s))).map(v => g ? {...v, group: g} : v);
 }
 function render(){
   // KPIs
