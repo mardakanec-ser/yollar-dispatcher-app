@@ -256,11 +256,13 @@
   // The session holds one report result: a report must be run and read to the end before the next one starts.
   let reportChain = Promise.resolve();
   function withReport(fn) { const p = reportChain.then(fn, fn); reportChain = p.catch(() => {}); return p; }
-  async function runReport(tables, ids, from, to) {
+  const F_TOTAL = 0x10, F_DETAIL = 0x100; // report table flags; without F_DETAIL a group table has no sub-rows
+  // unitId: report on this one unit (its own tables) instead of a group table over ids
+  async function runReport(tables, ids, from, to, unitId = 0) {
     if (!ids.length || !Store.resId) return null;
-    const tpl = { id: 0, n: 'yollar_tmp', ct: 'avl_unit_group', p: '', tbl: tables.map(t => ({ n: t.n, l: t.n, c: t.c, cl: t.c, s: '', sl: '', p: '', sch: { f1: 0, f2: 0, t1: 0, t2: 0, m: 0, y: 0, w: 0 }, f: 0x10 })) };
+    const tpl = { id: 0, n: 'yollar_tmp', ct: unitId ? 'avl_unit' : 'avl_unit_group', p: '', tbl: tables.map(t => ({ n: t.n, l: t.n, c: t.c, cl: t.c, s: '', sl: '', p: '', sch: { f1: 0, f2: 0, t1: 0, t2: 0, m: 0, y: 0, w: 0 }, f: t.f || F_TOTAL })) };
     await call('report/cleanup_result', {});
-    const ex = await call('report/exec_report', { reportResourceId: Store.resId, reportTemplateId: 0, reportTemplate: tpl, reportObjectId: S.groupIds[0] || ids[0], reportObjectSecId: 0, reportObjectIdList: ids, interval: { from, to, flags: 0 } });
+    const ex = await call('report/exec_report', { reportResourceId: Store.resId, reportTemplateId: 0, reportTemplate: tpl, reportObjectId: unitId || S.groupIds[0] || ids[0], reportObjectSecId: 0, reportObjectIdList: unitId ? [] : ids, interval: { from, to, flags: 0 } });
     if (!ex || !ex.reportResult) throw new Error('report: no result');
     const byName = new Map([...S.units.values()].map(u => [u.name, u.id]));
     const out = [];
@@ -390,12 +392,13 @@
   // One report for the whole park and a month can exceed the server's time limit for a report (error 5), so units go in parts.
   // A part that still fails is halved; a single unit that fails is left out and named in the result.
   const PART = 10, QUICK_FAIL_MS = 20e3, MAX_FAILED = 3;
-  let connTable;
+  let connTable, staysTable = true;     // staysTable: does this Wialon have the group table of parkings
   async function connectionTable() { // "connection problems" group table, if this Wialon has one
     if (connTable !== undefined) return connTable;
     connTable = null;
     try {
       const list = await call('report/get_report_tables', {});
+      if (list && list.length) staysTable = list.some(x => x.n === 'unit_group_stays');
       const t = (list || []).find(x => /^unit_group_/.test(x.n) && /connect/i.test(x.n));
       const col = t && (t.col || []).find(c => /duration/i.test(c.n));
       if (t && col) connTable = { n: t.n, c: col.n };
@@ -428,29 +431,39 @@
     if (!conn) for (const r of rows) r.offlineH = null;
     return { rows, failed };
   }
+  // Stops are Wialon "parkings" (stays). The "stops" tables hold only halts shorter than the minimum parking time.
   async function periodPart(units, from, to, thresholdH, conn) {
     const ids = units.map(u => u.id);
-    const tables = [{ n: 'unit_group_trips', c: 'mileage,duration' }, { n: 'unit_group_stops', c: 'duration' }];
+    const tables = [{ n: 'unit_group_trips', c: 'mileage,duration' }, ...(staysTable ? [{ n: 'unit_group_stays', c: 'duration', f: F_TOTAL | F_DETAIL }] : [])];
     if (conn) tables.push(conn);
     const t = await runReport(tables, ids, from, to);
     const by = name => t.find(x => x.name === name);
     const out = new Map(units.map(u => [u.id, { id: u.id, plate: u.name, group: u.group, km: 0, moveH: 0, stopH: 0, longStops: 0, offlineH: conn ? 0 : null }]));
-    const trips = by('unit_group_trips'), stops = by('unit_group_stops'), cn = conn && by(conn.n);
+    const trips = by('unit_group_trips'), stays = by('unit_group_stays'), cn = conn && by(conn.n), counted = new Set();
     if (trips) { const km = colOf(trips, 'mileage', /mileage|пробег|yürüş|km/i), du = colOf(trips, 'duration', /duration|длит|müddət/i);
       for (const r of trips.rows) { const o = out.get(r.uid); if (o) { o.km = Math.round(num(cellText(r.c[km]))); o.moveH = Math.round(hours(cellText(r.c[du])) * 10) / 10; } } }
-    if (stops) {
-      const du = colOf(stops, 'duration', /duration|длит|müddət/i), ti = t.indexOf(stops);
-      for (const r of stops.rows) { const o = out.get(r.uid); if (o) o.stopH = Math.round(hours(cellText(r.c[du])) * 10) / 10; }
-      // long stops: count the stops of each unit (sub-rows) longer than the threshold
-      const rows = stops.rows.filter(r => out.has(r.uid));
+    if (stays) {
+      const du = colOf(stays, 'duration', /duration|длит|müddət/i), ti = t.indexOf(stays), rows = stays.rows.filter(r => out.has(r.uid));
+      for (const r of rows) out.get(r.uid).stopH = hours(cellText(r.c[du]));
+      // long stops: count the parkings of each unit (sub-rows) longer than the threshold
       for (let i = 0; i < rows.length; i += 50) {
         const part = rows.slice(i, i + 50);
         const res = await call('core/batch', { params: part.map(r => ({ svc: 'report/get_result_subrows', params: { tableIndex: ti, rowIndex: r.ri } })), flags: 0 });
-        (res || []).forEach((sub, k) => { if (Array.isArray(sub)) out.get(part[k].uid).longStops = sub.filter(s => hours(cellText((s.c || [])[du])) > thresholdH).length; });
+        part.forEach((r, k) => { const sub = (res || [])[k], o = out.get(r.uid);
+          if (Array.isArray(sub) && sub.length) { o.longStops = sub.filter(s => hours(cellText((s.c || [])[du])) > thresholdH).length; counted.add(r.uid); }
+          else if (o.stopH <= thresholdH) counted.add(r.uid); });
       }
+      for (const id of ids) if (!rows.some(r => r.uid === id)) counted.add(id); // no row = no parkings
     }
     if (cn) { const du = colOf(cn, conn.c, /duration|длит|müddət/i);
       for (const r of cn.rows) { const o = out.get(r.uid); if (o) o.offlineH = Math.round(hours(cellText(r.c[du])) * 10) / 10; } }
+    // no group table or no sub-rows: the unit's own table of parkings, one row per parking
+    for (const id of ids) if (!counted.has(id)) {
+      const own = await runReport([{ n: 'unit_stays', c: 'time_begin,duration', f: F_TOTAL | F_DETAIL }], [id], from, to, id), tb = own && own[0], o = out.get(id);
+      const list = tb ? tb.rows.map(r => hours(cellText(r.c[colOf(tb, 'duration', /duration|длит|müddət/i)]))) : [];
+      o.stopH = list.reduce((a, h) => a + h, 0); o.longStops = list.filter(h => h > thresholdH).length;
+    }
+    for (const o of out.values()) o.stopH = Math.round(o.stopH * 10) / 10;
     await call('report/cleanup_result', {});
     return [...out.values()];
   }

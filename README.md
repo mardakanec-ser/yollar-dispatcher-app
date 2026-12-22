@@ -20,7 +20,7 @@ and works with the session of the user who opened it.
   straight-line distance to Baku over the last 15 min), month km, status, stop duration (stops ≥ 24 h shown with days),
   long-stop note (threshold editable, default 2 h), speed, day km, last signal. Rows red for a long stop, grey when offline.
   Filters, sorting, Excel export of the filtered view. Refreshed every 30 s.
-- **Dövr yekunu**: per-unit km, movement hours, stop hours, long stops (count, same threshold), offline hours, from one
+- **Dövr yekunu** (stops = Wialon parkings, not the short "stops"): per-unit km, movement hours, stop hours, long stops (count, same threshold), offline hours, from one
   Wialon report over the chosen dates. Offline hours need a "connection problems" group table on the server; without it the
   column shows "—". Excel export.
 
