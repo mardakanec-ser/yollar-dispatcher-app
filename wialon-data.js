@@ -8,6 +8,7 @@
   const MOVE_KMH = 3;                 // speed above this = moving
   const OFFLINE_MIN = 30;             // no message longer than this = Offline
   const DIR_WINDOW_MIN = 15;          // direction window
+  const STOP_SHIFT_KM = 0.3;          // a parked unit seen further than this from its last place has driven
   const POLL_MS = 30e3;
   const KM_REFRESH_MS = 5 * 60e3;
   const FIELD = 'yollar_km_';         // + YYYY-MM; value {unitId: [km to the end of day N, N]}
@@ -107,13 +108,16 @@
       const ign = Object.values(it.sens || {}).find(s => s.t === 'engine operation');
       u.ignSensor = ign ? ign.id : null;
       const pos = it.pos || (it.lmsg && it.lmsg.pos);
+      const prevT = u.t;
       u.t = (it.lmsg && it.lmsg.t) || (pos && pos.t) || 0;
       if (pos) {
-        const wasMoving = u.speed > MOVE_KMH;
+        const wasMoving = u.speed > MOVE_KMH, prevPos = u.pos;
         u.pos = [pos.y, pos.x]; u.speed = pos.s || 0; u.course = pos.c || 0;
         if (!u.samples.length || u.samples[u.samples.length - 1][0] < u.t) u.samples.push([u.t, hav(u.pos, BAKU)]);
         if (u.speed > MOVE_KMH) { if (u.stopSince) Stops.set(u.id, null); u.stopSince = null; u.stopAtLeast = false; }
         else if (wasMoving && !u.stopSince) u.stopSince = u.t;
+        // only the last message is seen here: after a silence or a change of place the unit may have driven in between
+        if (u.stopSince && prevT && (u.t - prevT > OFFLINE_MIN * 60 || hav(prevPos || u.pos, u.pos) > STOP_SHIFT_KM)) u.recheckFrom = Math.min(u.recheckFrom || prevT, prevT);
       }
       const cut = nowS() - DIR_WINDOW_MIN * 60;
       while (u.samples.length > 1 && u.samples[0][0] < cut) u.samples.shift();
@@ -130,12 +134,14 @@
   }
 
   // ---------- known stop starts (browser cache, so a parked unit is not searched back every time) ----------
+  // {unitId: [stop start, at least?, seen]}; seen = time of the last message up to which the stop is confirmed.
+  // Messages after "seen" must be checked before the value is used; entries without it (old format) are ignored.
   const Stops = {
     key: () => 'yollar_stops:' + BASE + ':' + userName,
     data: null,
     load() { try { this.data = JSON.parse(localStorage.getItem(this.key()) || '{}'); } catch { this.data = {}; } },
-    get(id) { this.data || this.load(); const v = this.data[id]; return v ? { t: v[0], atLeast: !!v[1] } : null; },
-    set(id, t, atLeast) { this.data || this.load(); if (t) this.data[id] = [t, atLeast ? 1 : 0]; else delete this.data[id]; },
+    get(id) { this.data || this.load(); const v = this.data[id]; return v && v[2] ? { t: v[0], atLeast: !!v[1], seen: v[2] } : null; },
+    set(id, t, atLeast, seen) { this.data || this.load(); if (t) this.data[id] = [t, atLeast ? 1 : 0, seen]; else delete this.data[id]; },
     save() { try { localStorage.setItem(this.key(), JSON.stringify(this.data || {})); } catch {} },
   };
 
@@ -163,21 +169,34 @@
       return this.resId;
     },
     lsKey: m => 'yollar_km:' + BASE + ':' + userName + ':' + m,
+    // Two apps may create the same field at the same moment. All of them agree on the oldest one (lowest id) of each name.
+    split(key) {
+      const keep = new Map(), extra = [];
+      for (const f of [...this.fields].sort((a, b) => a.id - b.id)) if (f.n === key || String(f.n).startsWith(key + '.')) keep.has(f.n) ? extra.push(f) : keep.set(f.n, f);
+      return { keep: [...keep.values()], extra };
+    },
+    async dropExtra(key) {
+      const { extra } = this.split(key); if (!extra.length) return;
+      for (const f of extra) try { await call('item/update_custom_field', { itemId: this.resId, id: f.id, callMode: 'delete' }); } catch (e) { if (e.code === 1 || e.code === 7) throw e; } // else: already deleted by the other app
+      await this.refresh();
+    },
     read(month) {
       if (this.mode === 'browser') { try { return JSON.parse(localStorage.getItem(this.lsKey(month)) || 'null'); } catch { return null; } }
       const key = FIELD + month;
-      const parts = this.fields.filter(f => f.n === key || String(f.n).startsWith(key + '.'))
+      const parts = this.split(key).keep
         .sort((a, b) => (Number(String(a.n).split('.')[1]) || 0) - (Number(String(b.n).split('.')[1]) || 0));
       if (!parts.length) return null;
       try { return JSON.parse(parts.map(f => f.v).join('')); } catch { return null; }
     },
-    async write(month, value) {
+    async write(month, value, retry = true) {
       const text = JSON.stringify(value);
       if (this.mode === 'browser') { try { localStorage.setItem(this.lsKey(month), text); } catch {} return; }
       const key = FIELD + month, chunks = [];
       for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
       const names = chunks.map((_, i) => i ? key + '.' + i : key);
       try {
+        await this.refresh(); // another dispatcher may have created or changed the field since it was read
+        await this.dropExtra(key);
         for (let i = 0; i < chunks.length; i++) {
           const f = this.fields.find(x => x.n === names[i]);
           if (f && f.v === chunks[i]) continue;
@@ -187,6 +206,8 @@
         for (const f of this.fields) if (String(f.n).startsWith(key + '.') && !names.includes(f.n))
           await call('item/update_custom_field', { itemId: this.resId, id: f.id, callMode: 'delete' });
         await this.refresh();
+        await this.dropExtra(key);
+        if (retry && this.read(month) === null) return this.write(month, value, false); // parts of two writers got mixed
       } catch (e) {
         if (e.code === 7) { this.mode = 'browser'; S.store = 'browser'; return this.write(month, value); } // no right to edit the resource → this browser
         throw e;
@@ -288,18 +309,28 @@
     if (!u.stopSince && u.speed <= MOVE_KMH && lastMove) { const after = msgs.find(m => m.t > lastMove); u.stopSince = after ? after.t : lastMove; }
     return { from, lastMove, closed };
   }
-  // stop start of a unit parked since before the loaded range: cached value, else step back day by day (max 31 days)
+  const stopAfter = (msgs, lastMove) => { const after = msgs.find(m => m.t > lastMove); return after ? after.t : lastMove; };
+  // stop start of a unit parked since before the loaded range: step back day by day (max 31 days) to the last movement,
+  // or to the moment up to which the cached stop is confirmed
   async function findStopStart(u, loadedFrom) {
-    const kept = Stops.get(u.id);
-    if (kept && kept.t <= loadedFrom) { u.stopSince = kept.t; u.stopAtLeast = kept.atLeast; return; }
+    let kept = Stops.get(u.id);
+    if (kept && kept.t > loadedFrom) kept = null;
     let to = loadedFrom;
     for (let i = 0; i < 31 && S.running; i++) {
-      const from = to - 86400, msgs = await loadMsgs(u.id, from, to);
+      if (kept && kept.seen >= to) { u.stopSince = kept.t; u.stopAtLeast = kept.atLeast; return; }
+      const from = Math.max(to - 86400, kept ? kept.seen : 0), msgs = await loadMsgs(u.id, from, to);
       const moves = msgs.filter(m => (m.pos.s || 0) > MOVE_KMH);
-      if (moves.length) { const lm = moves[moves.length - 1].t, after = msgs.find(m => m.t > lm); u.stopSince = after ? after.t : lm; return; }
+      if (moves.length) { u.stopSince = stopAfter(msgs, moves[moves.length - 1].t); u.stopAtLeast = false; return; }
       to = from;
     }
     u.stopSince = to; u.stopAtLeast = true;
+  }
+  // a stop kept in memory, but the unit was silent or changed place: look for movement in the messages of that gap
+  async function recheckStop(u) {
+    const from = u.recheckFrom, msgs = await loadMsgs(u.id, from, nowS());
+    const moves = msgs.filter(m => m.t > from && (m.pos.s || 0) > MOVE_KMH);
+    if (moves.length && u.speed <= MOVE_KMH) { u.stopSince = stopAfter(msgs, moves[moves.length - 1].t); u.stopAtLeast = false; }
+    if (u.recheckFrom === from) u.recheckFrom = 0;
   }
 
   // ---------- mileage pass ----------
@@ -336,7 +367,9 @@
           if (needClosed) { val[u.id] = [Math.round(((val[u.id] ? val[u.id][0] : 0) + r.closed) * 10) / 10, yd]; changed = true; }
           if (!u.stopSince && u.speed <= MOVE_KMH && !r.lastMove) await findStopStart(u, r.from);
         }
-        if (u.stopSince) Stops.set(u.id, u.stopSince, u.stopAtLeast);
+        if (u.recheckFrom && u.speed > MOVE_KMH) u.recheckFrom = 0;
+        if (u.recheckFrom && u.stopSince && !isOffline(u)) await recheckStop(u);
+        if (u.stopSince) Stops.set(u.id, u.stopSince, u.stopAtLeast, u.recheckFrom || u.t);
         u.monthKm = (val[u.id] && val[u.id][1] === yd ? val[u.id][0] : 0) + (u.dayKm || 0);
         u.loaded = yd === 0 || (val[u.id] && val[u.id][1] === yd);
       } catch (e) { if (e.code === 1) throw e; S.error = e.message; }
