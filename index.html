@@ -226,7 +226,7 @@ tr.off .area svg{color:#a3aca6}
         <button class="btn s" id="bGo" onclick="loadPeriod()" disabled>Hesabla</button>
         <button class="btn s" id="bThis" onclick="thisMonth()">Bu ay</button>
         <button class="btn s" id="bLast" onclick="lastMonth()">Keçən ay</button>
-        <select class="inp" id="pGroup" onchange="renderPeriod()"><option value="">Bütün qruplar</option></select>
+        <select class="inp" id="pGroup" onchange="periodGroup()"><option value="">Bütün qruplar</option></select>
         <div class="sp"></div>
         <button class="btn g" id="bPx" onclick="exportPeriod()" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Excel-ə yüklə</button>
       </div>
@@ -386,8 +386,11 @@ function thisMonth(){ setMonth(0); }
 function lastMonth(){ setMonth(1); }
 // own dates: nothing starts until "Hesabla" is pressed; the old result is removed because it is for other dates
 const datesOk = () => !!$('from').value && !!$('to').value && $('from').value <= $('to').value;
-$('from').onchange = $('to').onchange = () => { PDATA = []; periodStatus('', ''); periodBusy(false); $('bThis').classList.remove('on'); $('bLast').classList.remove('on'); renderPeriod(); };
-let PDATA = [], PFAIL = [], PTH = null;   // PTH = long-stop threshold the shown result was counted with
+const periodReset = () => { PDATA = []; periodStatus('', ''); periodBusy(false); $('bThis').classList.remove('on'); $('bLast').classList.remove('on'); renderPeriod(); };
+$('from').onchange = $('to').onchange = periodReset;
+// a result for all units is filtered in place; any other change of group needs a new calculation
+function periodGroup(){ if (PDATA.length && (!PGROUP || PGROUP === $('pGroup').value)) renderPeriod(); else periodReset(); }
+let PDATA = [], PFAIL = [], PGROUP = '', PTH = null;   // PTH, PGROUP = long-stop threshold and group ('' = all) the shown result was counted with
 const PCOLS = [['plate','Maşın nömrəsi'],['group','Qrup'],['km','Yürüş, km','num'],['moveH','Hərəkət, saat','num'],['stopH','Dayanma, saat','num'],['longStops','Uzun dayanacaq (sayı)','num'],['offlineH','Offline, saat','num']];
 let PSEQ = 0, PRUN = null;   // PRUN = the period being calculated: {key, label, t0, timer}
 const dmy = d => d.split('-').reverse().join('.');
@@ -395,21 +398,21 @@ const secs = ms => { const s = Math.round(ms/1000); return s < 60 ? s+' san' : M
 function periodStatus(cls, html){ $('pStat').className = 'pst ' + cls; $('pStat').innerHTML = html; }
 function periodTick(){ if (!PRUN) return; const ms = Date.now() - PRUN.t0;
   periodStatus('run', `<i class="spin"></i><span>${WI.ready ? 'Hesabat hazırlanır' : 'Wialon-a qoşulur'}: ${PRUN.label}${PRUN.total ? ` · ${PRUN.done}/${PRUN.total} maşın` : ''} · ${secs(ms)}</span>${ms > 15e3 ? '<span>Uzun dövr üçün bir az vaxt lazımdır, səhifəni bağlamayın</span>' : ''}`); }
-function periodBusy(on){ $('bThis').disabled = $('bLast').disabled = $('from').disabled = $('to').disabled = on; $('bGo').disabled = on || !datesOk(); $('bPx').disabled = on || !PDATA.length;
+function periodBusy(on){ $('bThis').disabled = $('bLast').disabled = $('from').disabled = $('to').disabled = $('pGroup').disabled = on; $('bGo').disabled = on || !datesOk(); $('bPx').disabled = on || !PDATA.length;
   [['bThis',0],['bLast',1]].forEach(([id,back]) => $(id).classList.toggle('on', monthRange(back).join() === $('from').value+','+$('to').value)); }
 function periodEnd(cls, html){ clearInterval(PRUN.timer); PRUN = null; periodBusy(false); periodStatus(cls, html); renderPeriod(); }
 async function loadPeriod(){ if (!datesOk()) return;
-  const f = $('from').value, t = $('to').value, h = th(), key = [f, t, h].join();
+  const f = $('from').value, t = $('to').value, h = th(), g = $('pGroup').value, key = [f, t, h, g].join();
   if (PRUN && PRUN.key === key) return;   // already being calculated
   if (PRUN) clearInterval(PRUN.timer);
-  const seq = ++PSEQ, run = PRUN = {key, label: dmy(f)+' – '+dmy(t), t0: Date.now()};
+  const seq = ++PSEQ, run = PRUN = {key, label: dmy(f)+' – '+dmy(t) + (g ? ' · '+esc(g) : ''), t0: Date.now()};
   PDATA = []; WI = YollarData.info(); periodBusy(true); periodTick(); run.timer = setInterval(periodTick, 1000); renderPeriod();
   try {
     while (!WI.ready) { if (WI.error) throw new Error(WI.error); await new Promise(ok => setTimeout(ok, 1000)); if (seq !== PSEQ) return; WI = YollarData.info(); }
-    const { rows, failed } = await YollarData.period(f, t, h, (done, total) => { run.done = done; run.total = total; if (PRUN === run) periodTick(); }); if (seq !== PSEQ) return;
-    PDATA = rows; PFAIL = failed; PTH = h; periodEnd(failed.length ? 'run part' : 'ok', `<span>${failed.length ? `⚠ Hesablanmayan maşınlar: ${esc(failed.join(', '))} · Qalanı hazırdır:` : '✓ Hesabat hazırdır:'} ${run.label} · ${rows.length} maşın · uzun dayanacaq həddi ${h} saat · ${secs(Date.now() - run.t0)}</span>`);
+    const { rows, failed } = await YollarData.period(f, t, h, g, (done, total) => { run.done = done; run.total = total; if (PRUN === run) periodTick(); }); if (seq !== PSEQ) return;
+    PDATA = rows; PFAIL = failed; PTH = h; PGROUP = g; periodEnd(failed.length ? 'run part' : 'ok', `<span>${failed.length ? `⚠ Hesablanmayan maşınlar: ${esc(failed.join(', '))} · Qalanı hazırdır:` : '✓ Hesabat hazırdır:'} ${run.label} · ${rows.length} maşın · uzun dayanacaq həddi ${h} saat · ${secs(Date.now() - run.t0)}</span>`);
   } catch (e) { if (seq === PSEQ) periodEnd('bad', `<span>⚠ Hesabat alınmadı: ${run.label} · ${esc(e.message)}</span>`); } }
-function pFiltered(){ const g = $('pGroup').value; return PDATA.filter(v => !g || v.group===g); }
+function pFiltered(){ const g = $('pGroup').value; return g ? PDATA.filter(v => YollarData.inGroup(v.id, g)).map(v => ({...v, group: g})) : PDATA.slice(); }
 function renderPeriod(){
   const rows = pFiltered().sort((a,b)=>b.km-a.km);
   $('pHead').innerHTML = PCOLS.map(([k,l,c]) => `<th class="${c||''}">${l}</th>`).join('');

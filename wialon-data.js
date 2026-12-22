@@ -91,7 +91,7 @@
   const search = (type, flags) => call('core/search_items', { spec: { itemsType: type, propName: 'sys_name', propValueMask: '*', sortType: 'sys_name' }, force: 1, flags, from: 0, to: 0 });
 
   // ---------- state ----------
-  const S = { units: new Map(), groups: [], groupIds: [], error: '', kmDone: 0, kmTotal: 0, kmMethod: '', store: '', running: false, ready: false };
+  const S = { units: new Map(), groups: [], groupIds: [], members: new Map(), error: '', kmDone: 0, kmTotal: 0, kmMethod: '', store: '', running: false, ready: false };
 
   async function poll() {
     const res = await search('avl_unit', 0x1 | 0x400 | 0x1000); // base + last message/position + sensors
@@ -99,6 +99,8 @@
     const groupOf = new Map();
     S.groups = (grp.items || []).map(g => g.nm); S.groupIds = (grp.items || []).map(g => g.id);
     for (const g of grp.items || []) for (const uid of g.u || []) if (!groupOf.has(uid)) groupOf.set(uid, g.nm);
+    S.members = new Map(); // group name → unit ids; a unit can be in several groups
+    for (const g of grp.items || []) S.members.set(g.nm, new Set([...(S.members.get(g.nm) || []), ...(g.u || [])]));
     const seen = new Set();
     for (const it of res.items || []) {
       seen.add(it.id);
@@ -406,11 +408,13 @@
     return connTable;
   }
   // onProgress(done, total) → { rows, failed: [plates left out] }
-  async function period(fromDay, toDay, thresholdH, onProgress = () => {}) {
+  // group: name of the group to count, '' = all units
+  const inGroup = (id, group) => !group || !!(S.members.get(group) && S.members.get(group).has(id));
+  async function period(fromDay, toDay, thresholdH, group = '', onProgress = () => {}) {
     if (!Store.resId) throw new Error('«Dövr yekunu» üçün hesabat resursu lazımdır: istifadəçinin resursa hesabat hüququ yoxdur');
     const [y1, m1, d1] = fromDay.split('-').map(Number), [y2, m2, d2] = toDay.split('-').map(Number);
     const from = Math.floor(new Date(y1, m1 - 1, d1) / 1000), to = Math.min(nowS(), Math.floor(new Date(y2, m2 - 1, d2 + 1) / 1000) - 1);
-    const units = [...S.units.values()], rows = [], failed = [];
+    const units = [...S.units.values()].filter(u => inGroup(u.id, group)), rows = [], failed = [];
     let conn = await connectionTable(), size = PART, i = 0;
     onProgress(0, units.length);
     while (i < units.length) {
@@ -510,5 +514,5 @@
   }
   function info() { return { resName: Store.resName, user: userName, error: S.error, ready: S.ready, units: S.units.size, kmDone: S.kmDone, kmTotal: S.kmTotal, kmMethod: S.kmMethod, store: S.store, groups: S.groups }; }
 
-  window.YollarData = { start, snapshot, info, period, _test: { hours, num, Store, S } };
+  window.YollarData = { start, snapshot, info, period, inGroup, _test: { hours, num, Store, S } };
 })();
